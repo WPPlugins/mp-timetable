@@ -50,22 +50,23 @@ class Post extends Module {
 	 */
 	public function save_custom_post($post_id, $post) {
 
-		$request = $_REQUEST;
+		$request = $_REQUEST; // WPCS: input var ok, CSRF ok, sanitization ok.
 
-		if ( !empty( $request[Mp_Time_Table::get_plugin_name() . '_noncename'] ) ) {
+		if ( ! empty( $request[ 'mptt_save_nonce' ] ) ) {
 
-			$post_type = $request['post_type'];
+			$post_type = sanitize_text_field( $request['post_type'] );
 
-			if ( !wp_verify_nonce($request[Mp_Time_Table::get_plugin_name() . '_noncename'], Mp_Time_Table::get_plugin_path())) {
+			if ( ! wp_verify_nonce( sanitize_key( $request[ 'mptt_save_nonce' ] ), 'mptt_save' ) ) {
 				return $post->ID;
 			}
 
 			// Is the user allowed to edit the post or page?
-			if (!current_user_can('edit_post', $post->ID)) {
+			if ( ! current_user_can('edit_post', $post->ID) ) {
 				return $post->ID;
 			}
+
 			// verify if this is an auto save routine. If it is our form has not been submitted, so we dont want to do anything
-			if (defined('DOING_AUTOSAVE') && DOING_AUTOSAVE) {
+			if ( defined('DOING_AUTOSAVE') && DOING_AUTOSAVE ) {
 				return $post->ID;
 			}
 
@@ -73,8 +74,8 @@ class Post extends Module {
 			switch ($post_type) {
 				case 'mp-event':
 					$this->get('events')->save_event_data(array('post' => $post,
-						'event_data' => (!empty($request['event_data'])) ? $request['event_data'] : null,
-						'event_meta' => (!empty($request['event_meta'])) ? $request['event_meta'] : null));
+						'event_data' => (!empty($request['event_data'])) ? $request['event_data'] : null, // WPCS: input var ok, CSRF ok, sanitization ok.
+						'event_meta' => (!empty($request['event_meta'])) ? $request['event_meta'] : null)); // WPCS: input var ok, CSRF ok, sanitization ok.
 					break;
 				case 'mp-column':
 					$this->get('column')->save_column_data(array('post' => $post, 'data' => $request['column']));

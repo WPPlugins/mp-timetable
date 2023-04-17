@@ -80,7 +80,7 @@ class Mp_Timetable_Widget extends Widget_Base {
         self::show_shortcode( $attributes );
     }
 
-    protected function _register_controls() {
+    protected function register_controls() {
         $controls = $this;
 
         $controls->start_controls_section(
@@ -470,4 +470,4 @@ class Mp_Timetable_Widget extends Widget_Base {
 
 }
 
-Plugin::instance()->widgets_manager->register_widget_type( new Mp_Timetable_Widget() );
+Plugin::instance()->widgets_manager->register( new Mp_Timetable_Widget() );

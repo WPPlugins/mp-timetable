@@ -27,22 +27,24 @@ class Controller_Events extends Controller {
 	}
 
 	/**
-	 * Action template
-	 */
-	public function action_template() {
-		
-		$this->data = $_REQUEST;
-		$this->get_view()->render_html("events/index", $this->data);
-	}
-
-	/**
 	 * Delete event data by ID
 	 */
 	public function action_delete() {
 
-		if ( current_user_can('edit_posts') ) {
+		check_ajax_referer( 'timeslot_delete_nonce', 'nonce' );
 
-			$result = $this->get('events')->delete_event( filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT) );
+		$id = filter_input(INPUT_POST, 'id', FILTER_VALIDATE_INT);
+
+		$event_id = 0;
+		$timeslot = $this->get('events')->get_timeslot_by_id( $id );
+
+		if ( $timeslot ) {
+			$event_id = (int) $timeslot->event_id;
+		}
+
+		if ( $event_id && current_user_can( 'edit_post', $event_id ) ) {
+
+			$result = $this->get('events')->delete_event( $id );
 
 			if ($result === false) {
 				wp_send_json_error(array('status' => $result));
@@ -95,11 +97,21 @@ class Controller_Events extends Controller {
 	 */
 	public function action_update_event_data() {
 
-		$request = $_REQUEST;
+		check_ajax_referer( 'timeslot_update_nonce', 'nonce' );
 
-		if ( current_user_can('edit_posts') ) {
+		$data = $_REQUEST[ 'data' ]; // WPCS: input var ok, CSRF ok, sanitization ok.
 
-			$result = $this->get('events')->update_event_data($request[ 'data' ]);
+		$event_id = 0;
+		$id = (int) $data[ 'id' ];
+		$timeslot = $this->get('events')->get_timeslot_by_id( $id );
+
+		if ( $timeslot ) {
+			$event_id = (int) $timeslot->event_id;
+		}
+
+		if ( $event_id && current_user_can( 'edit_post', $event_id ) ) {
+
+			$result = $this->get('events')->update_event_data( $data );
 
 			if ($result === false) {
 				wp_send_json_error(array('status' => false));

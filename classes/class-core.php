@@ -68,7 +68,7 @@ class Core {
 	 */
 	public function init_plugin( $name ) {
 
-		load_plugin_textdomain( 'mp-timetable', false, Mp_Time_Table::get_plugin_name() . '/languages/' );
+		load_plugin_textdomain( 'mp-timetable', false, dirname( MP_TT_PLUGIN_BASENAME ) . '/languages/' );
 		
 		// include template for function
 		Core::include_all( Mp_Time_Table::get_plugin_part_path( 'templates-functions' ) );
@@ -262,14 +262,12 @@ class Core {
 	 * Init plugin version
 	 */
 	public function init_plugin_version() {
-		
-		$filePath = Mp_Time_Table::get_plugin_path() . Mp_Time_Table::get_plugin_name() . '.php';
-		
+
 		if ( ! function_exists( 'get_plugin_data' ) ) {
 			include_once( ABSPATH . 'wp-admin/includes/plugin.php' );
 		}
-		
-		$pluginObject  = get_plugin_data( $filePath );
+
+		$pluginObject  = get_plugin_data( MP_TT_PLUGIN_FILE );
 		$this->version = $pluginObject[ 'Version' ];
 	}
 	
@@ -309,8 +307,8 @@ class Core {
 	 */
 	public function wp_ajax_route_url() {
 
-		$controller = isset( $_REQUEST[ "controller" ] ) ? $_REQUEST[ "controller" ] : null;
-		$action     = isset( $_REQUEST[ "mptt_action" ] ) ? $_REQUEST[ "mptt_action" ] : null;
+		$controller = isset( $_REQUEST[ "controller" ] ) ? sanitize_text_field( $_REQUEST[ "controller" ] ) : null;
+		$action     = isset( $_REQUEST[ "mptt_action" ] ) ? sanitize_text_field( $_REQUEST[ "mptt_action" ] ) : null;
 
 		if ( ! empty( $action ) && current_user_can('edit_posts') ) {
 			// call controller
@@ -560,14 +558,46 @@ class Core {
 		wp_localize_script(
 			'mptt-event-object',
 			'MPTT',
-			array( 'table_class' => apply_filters( 'mptt_shortcode_static_table_class', 'mptt-shortcode-table' ) )
+			array(
+				'table_class' => apply_filters( 'mptt_shortcode_static_table_class', 'mptt-shortcode-table' ),
+				'timeslot_delete_nonce' => wp_create_nonce( 'timeslot_delete_nonce' ),
+				'timeslot_update_nonce' => wp_create_nonce( 'timeslot_update_nonce' ),
+			)
 		);
 		
 		wp_enqueue_script( 'underscore' );
+
 		wp_enqueue_style( 'mptt-admin-style', Mp_Time_Table::get_plugin_url( 'media/css/admin.css' ), array(), $this->version );
 		
-		wp_enqueue_script( 'mptt-functions', Mp_Time_Table::get_plugin_url( 'media/js/mptt-functions' . $this->get_prefix() . '.js' ), array(), $this->version );		
-		
+		wp_enqueue_script( 'mptt-functions', Mp_Time_Table::get_plugin_url( 'media/js/mptt-functions' . $this->get_prefix() . '.js' ), array(), $this->version );
+
+        if ( ! empty( $_GET[ 'page' ] ) ) {
+            switch ( sanitize_key( $_GET[ 'page' ] ) ) {
+                case 'mptt-settings' :
+                case 'mptt-import' :
+                case 'mptt-help' :
+                    wp_register_script( 'mptt-option-ajax', Mp_Time_Table::get_plugin_url( 'media/js/mptt-option-ajax' . $this->get_prefix() . '.js' ), array( 'jquery' ), $this->version );
+                    wp_enqueue_script( 'mptt-option-ajax' );
+                    wp_localize_script(
+                        'mptt-option-ajax',
+                        'MPTT',
+                        array(
+                            'ajax_url'         => admin_url( 'admin-ajax.php' ),
+                            'nonce'            => wp_create_nonce( 'mptt-install-plugins' ),
+                            'status_download'  => esc_html__( 'Install Plugin', 'mp-timetable' ),
+                            'status_activated' => esc_html__( 'Activated', 'mp-timetable' ),
+                            'status_active'    => esc_html__( 'Active', 'mp-timetable' ),
+                            'status_inactive'  => esc_html__( 'Inactive', 'mp-timetable' ),
+                            'status_loading'   => esc_html__( 'Loading...', 'mp-timetable' ),
+                            'status_activate'  => esc_html__( 'Activate', 'mp-timetable' ),
+                        )
+                    );
+                    break;
+                default :
+                    break;
+            }
+        }
+
 		if ( ! empty( $current_screen ) ) {
 			switch ( $current_screen->id ) {
 				case 'mp-event':
@@ -615,6 +645,36 @@ class Core {
 				default:
 					break;
 			}
+		}
+	}
+
+	public function wp_ajax_install_plugin_ajax() {
+
+		$action = isset( $_REQUEST[ "action" ] ) ? sanitize_text_field( $_REQUEST[ "action" ] ) : null;
+
+		if ( $action && $action === 'install_plugin_ajax' ) {
+
+			if ( empty( $_POST[ 'status' ] ) ) {
+				wp_send_json_error();
+			}
+
+			$status = sanitize_key( $_POST[ 'status' ] );
+
+			require_once Mp_Time_Table::get_plugin_path() . 'classes/class-offer.php';
+			$plugins_offer = new Plugins_Offer();
+
+			switch ( $status ) {
+				case 'activate' :
+					$plugins_offer->activatePluginAjax();
+					break;
+				case 'install' :
+					$plugins_offer->installPluginAjax();
+					break;
+				default :
+					break;
+			}
+
+			wp_send_json_success();
 		}
 	}
 	

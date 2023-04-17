@@ -117,11 +117,21 @@ class Events extends Model {
 			. " WHERE t.`{$params["field"]}` = {$params['id']} "
 			. " ORDER BY p.`menu_order`, t.`{$order_by}`"
 		);
-		
+
 		foreach ( $event_data as $key => $event ) {
+
+			$user = false;
+			$wpUser = get_user_by( 'id', $event_data[ $key ]->user_id );
+
+			if ( ! empty( $wpUser ) ) {
+				$user = new \stdClass();
+				$user->ID = $wpUser->ID;
+				$user->display_name = $wpUser->data->display_name;
+			}
+
 			$event_data[ $key ]->event_start = date( 'H:i', strtotime( $event_data[ $key ]->event_start ) );
 			$event_data[ $key ]->event_end   = date( 'H:i', strtotime( $event_data[ $key ]->event_end ) );
-			$event_data[ $key ]->user        = get_user_by( 'id', $event_data[ $key ]->user_id );
+			$event_data[ $key ]->user        = $user;
 			$event_data[ $key ]->post        = get_post( $event_data[ $key ]->event_id );
 			$event_data[ $key ]->description = stripcslashes( $event_data[ $key ]->description );
 		}
@@ -326,11 +336,11 @@ class Events extends Model {
 					
 					for ( $i = 0; $i < count( $event[ 'event_start' ] ); $i ++ ) {
 						$rows_affected[] = $this->wpdb->insert( $this->table_name, array(
-								'column_id'   => $key,
-								'event_id'    => $params[ 'post' ]->ID,
-								'event_start' => date( 'H:i', strtotime( $event[ 'event_start' ][ $i ] ) ),
-								'event_end'   => date( 'H:i', strtotime( $event[ 'event_end' ][ $i ] ) ),
-								'user_id'     => $event[ 'user_id' ][ $i ],
+								'column_id'   => absint( $key ),
+								'event_id'    => absint( $params[ 'post' ]->ID ),
+								'event_start' => date( 'H:i', strtotime( sanitize_text_field( $event[ 'event_start' ][ $i ] ) ) ),
+								'event_end'   => date( 'H:i', strtotime( sanitize_text_field( $event[ 'event_end' ][ $i ] ) ) ),
+								'user_id'     => absint( $event[ 'user_id' ][ $i ] ),
 								'description' => wp_kses_post( $event[ 'description' ][ $i ] )
 							)
 						);
@@ -338,6 +348,7 @@ class Events extends Model {
 				}
 			}
 		}
+
 		if ( ! empty( $params[ 'event_meta' ] ) ) {
 			foreach ( $params[ 'event_meta' ] as $meta_key => $meta ) {
 				switch ( $meta_key ) {
@@ -684,6 +695,9 @@ class Events extends Model {
 	 * @return false|int
 	 */
 	public function update_event_data( $data ) {
+
+		$id = (int) $data[ 'id' ];
+
 		$result = $this->wpdb->update(
 			$this->table_name,
 			array(
@@ -693,7 +707,7 @@ class Events extends Model {
 				'column_id'   => $data[ 'weekday_ids' ],
 				'user_id'     => $data[ 'user_id' ],
 			),
-			array( 'id' => $data[ 'id' ] ),
+			array( 'id' => $id ),
 			array(
 				'%s',
 				'%s',
@@ -801,7 +815,7 @@ class Events extends Model {
 			wp_die( __( 'A post type mismatch has been detected.', 'mp-timetable' ), __( 'Sorry, you are not allowed to edit this item.', 'mp-timetable' ), 400 );
 		}
 
-		$nonce = $_REQUEST['_wpnonce'];
+		$nonce = sanitize_key( $_REQUEST['_wpnonce'] );
 
 		if ( wp_verify_nonce( $nonce, 'mptt_duplicate_event' ) && current_user_can('edit_posts') ) {
 
@@ -849,22 +863,30 @@ class Events extends Model {
 			/*
 			 * duplicate all post meta
 			 */
-			$post_meta = $wpdb->get_results("SELECT meta_key, meta_value FROM $wpdb->postmeta WHERE post_id=$post_id");
+			$post_meta_keys = \get_post_custom_keys( $post_id );
 
-			if ( !empty($post_meta) ) {
+			if ( ! empty( $post_meta_keys ) ) {
 
-				$sql_query = "INSERT INTO $wpdb->postmeta (post_id, meta_key, meta_value) ";
+				$meta_excludelist = [
+					'_edit_lock',
+					'_edit_last',
+					'_wp_old_slug'
+				];
 
-				foreach ($post_meta as $meta_info) {
-					$meta_key = $meta_info->meta_key;
-					if ( $meta_key == '_wp_old_slug' ) continue;
-					$meta_value = addslashes($meta_info->meta_value);
-					$sql_query_sel[]= "SELECT $new_post_id, '$meta_key', '$meta_value'";
+				$meta_keys = \array_diff( $post_meta_keys, $meta_excludelist );
+
+				foreach ( $meta_keys as $meta_key ) {
+					$meta_values = \get_post_custom_values( $meta_key, $post_id );
+
+					// Clear existing meta data
+					\delete_post_meta( $new_post_id, $meta_key );
+
+					foreach ( $meta_values as $meta_value ) {
+						$meta_value = \maybe_unserialize( $meta_value );
+						\add_post_meta( $new_post_id, $meta_key, addslashes( $meta_value ) );
+					}
 				}
 
-				$sql_query .= implode( " UNION ALL ", $sql_query_sel );
-
-				$wpdb->query( $sql_query );
 			}
 
 			/*
@@ -898,6 +920,17 @@ class Events extends Model {
 		} else {
 			wp_die( __( 'Sorry, you are not allowed to edit this item.' ) );
 		}
+	}
+
+	public function get_timeslot_by_id( $id ) {
+
+		global $wpdb;
+
+		$timeslot = $wpdb->get_row(
+			$wpdb->prepare( "SELECT * FROM {$this->table_name} WHERE id = %d", $id )
+		);
+
+		return $timeslot;
 	}
 
 }

@@ -39,7 +39,11 @@ class Column extends Model {
 	 * @return array
 	 */
 	public function set_column_columns($columns) {
-		$columns = array_slice($columns, 0, 2, true) + array("mp-column_timeslots_number" => __('Timeslots', 'mp-timetable')) + array_slice($columns, 2, count($columns) - 1, true);
+
+		$columns = array_slice($columns, 0, 2, true) + array("mp-column_menu_order" => __('Order', 'mp-timetable')) +
+			array_slice($columns, 2, count($columns) - 1, true);
+		$columns = array_slice($columns, 0, 2, true) + array("mp-column_timeslots_number" => __('Timeslots', 'mp-timetable')) +
+			array_slice($columns, 2, count($columns) - 1, true);
 
 		return $columns;
 	}
@@ -56,7 +60,12 @@ class Column extends Model {
 		switch ($column) {
 			case 'mp-column_timeslots_number':
 				$metaData = $this->count_events($post);
-				echo empty($metaData) ? "—" : $metaData;
+				echo empty($metaData) ? "—" : esc_html( $metaData ); // int
+				break;
+			case 'mp-column_menu_order':
+				if ( $post->menu_order > 0 ) {
+					echo esc_html( $post->menu_order ); // int
+				}
 				break;
 		}
 	}
@@ -192,9 +201,12 @@ class Column extends Model {
 	 * @param array $params
 	 */
 	public function save_column_data(array $params) {
-		if (!empty($params['data'])) {
+
+		if ( !empty($params['data']) ) {
+
 			foreach ($params['data'] as $meta_key => $meta) {
-				if (!empty($meta)) {
+
+				if ( !empty($meta) ) {
 					update_post_meta($params['post']->ID, $meta_key, sanitize_text_field( $meta ) );
 				} else {
 					delete_post_meta($params['post']->ID, $meta_key, $meta);
